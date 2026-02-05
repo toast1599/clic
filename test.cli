@@ -1,0 +1,11 @@
+@ f main() {
+    src = "hello"
+    i = 0
+    while (i < 5) {
+        c = src.at(i)
+        if (c == "h") {
+            pl("Starts with h")
+        }
+        i = i + 1
+    }
+}

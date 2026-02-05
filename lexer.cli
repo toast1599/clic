@@ -1,0 +1,26 @@
+@ s Lexer {
+    v(src: string)
+    v(pos: int)
+}
+
+@ f is_digit(c: int) {
+    # CLIC doesn't have char literals yet, so we use ASCII
+    # 48 is '0', 57 is '9'
+    if c < 48 { return 0 }
+    if c > 57 { return 0 }
+    return 1
+}
+
+@ f main() {
+    v(source: string) = "123"
+    v(l_pos: int) = 0
+    v(current_char: int) = cli_char_at(source, l_pos)
+    
+    if is_digit(current_char) {
+        pl("Found a digit!")
+    }
+
+    l.pos = l.pos + 1
+    
+    return 0
+}
