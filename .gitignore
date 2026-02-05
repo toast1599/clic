@@ -1,3 +1,2 @@
-clic_v0
-OUT
-OUT.c
+build/
+.DS_Store
