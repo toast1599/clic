@@ -1,0 +1,25 @@
+@s Node {
+    v(val: int)
+    v(next: *Node)
+}
+
+@f main(argc: int, argv: **char) {
+    # 1. Test character helpers
+    v(c: int) = 'a'
+    if (is_alpha(c)) {
+        pl("{c} is alphabetical")
+    }
+    
+    # 2. Test 'new' keyword
+    v(n1: *Node) = new Node
+    n1->val = 42
+    n1->next = 0 # null
+    
+    pl("Node value: {n1->val}")
+    
+    # 3. Test cli_wrap_char with a raw C pointer (argv[0])
+    v(msg: string) = cli_wrap_char(argv[0])
+    pl("App name via wrap_char: {msg}")
+    
+    return 0
+}

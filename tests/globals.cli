@@ -1,0 +1,17 @@
+@gv counter: int = 10
+@gv welcome_msg: string = "Global counter test"
+
+@f main() {
+    pl(welcome_msg)
+    while (counter > 0) {
+        if (counter == 10) {
+            pl("Starting countdown...")
+        }
+        counter = counter - 1
+    }
+    
+    if (counter == 0) {
+        pl("Countdown finished!")
+    }
+    return 0
+}

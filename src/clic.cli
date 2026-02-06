@@ -1,0 +1,559 @@
+# ==========================================
+# CLIC Self-Hosted Compiler (v1.0)
+# ==========================================
+
+# --- Token Types (Mapped to Integers) ---
+@gv T_AT: int = 0
+@gv T_F: int = 1
+@gv T_LBRACE: int = 2
+@gv T_RBRACE: int = 3
+@gv T_LPAREN: int = 4
+@gv T_RPAREN: int = 5
+@gv T_LBRACK: int = 6
+@gv T_RBRACK: int = 7
+@gv T_IDENT: int = 8
+@gv T_STRING: int = 9
+@gv T_EQUAL: int = 10
+@gv T_EQEQ: int = 11
+@gv T_COLON: int = 12
+@gv T_COMMA: int = 13
+@gv T_PLUS: int = 14
+@gv T_MINUS: int = 15
+@gv T_LESS: int = 16
+@gv T_GREATER: int = 17
+@gv T_DOT: int = 18
+@gv T_STAR: int = 19
+@gv T_ARROW: int = 20
+@gv T_EOF: int = 21
+@gv T_AND: int = 22
+@gv T_OR: int = 23
+@gv T_BANG: int = 24
+@gv T_NEW: int = 25
+
+# --- Structures ---
+
+@s Token {
+    v(type: int)
+    v(val: str)
+}
+
+@s Lexer {
+    v(src: str)
+    v(pos: int)
+}
+
+# --- Globals ---
+@gv cur: *Token = 0 # Current token
+@gv is_global: int = 0
+
+# --- Helper: Create a token ---
+@f mk_tok(type: int, val: str): *Token {
+    v(t: *Token) = new Token
+    t->type = type
+    t->val = val
+    return t
+}
+
+# --- Lexer Logic ---
+
+@f get_tok(l: *Lexer): *Token {
+    # Skip whitespace and comments
+    v(loop: int) = 1
+    while (loop) {
+        v(c: int) = cli_char_at(l->src, l->pos)
+        if (is_space(c)) {
+            l->pos = l->pos + 1
+        } else {
+            if (c == 35) { # '#' character
+                # Skip comment until newline
+                while (1) {
+                    v(nc: int) = cli_char_at(l->src, l->pos)
+                    if (nc == 0) { break }
+                    if (nc == 10) { break } # newline
+                    l->pos = l->pos + 1
+                }
+            } else {
+                loop = 0
+            }
+        }
+    }
+
+    v(c: int) = cli_char_at(l->src, l->pos)
+    if (c == 0) {
+        return mk_tok(T_EOF, "")
+    }
+    
+    v(start: int) = l->pos
+    l->pos = l->pos + 1
+    
+    # Single Char Tokens
+    if (c == 64) { return mk_tok(T_AT, "@") }
+    if (c == 123) { return mk_tok(T_LBRACE, "{") }
+    if (c == 125) { return mk_tok(T_RBRACE, "}") }
+    if (c == 40) { return mk_tok(T_LPAREN, "(") }
+    if (c == 41) { return mk_tok(T_RPAREN, ")") }
+    if (c == 91) { return mk_tok(T_LBRACK, "[") }
+    if (c == 93) { return mk_tok(T_RBRACK, "]") }
+    if (c == 46) { return mk_tok(T_DOT, ".") }
+    if (c == 58) { return mk_tok(T_COLON, ":") }
+    if (c == 44) { return mk_tok(T_COMMA, ",") }
+    if (c == 43) { return mk_tok(T_PLUS, "+") }
+    if (c == 42) { return mk_tok(T_STAR, "*") }
+    if (c == 38) { return mk_tok(T_AND, "&") }
+    
+    # Multi-char symbols
+    if (c == 45) { # -
+        if (cli_char_at(l->src, l->pos) == 62) { # >
+            l->pos = l->pos + 1
+            return mk_tok(T_ARROW, "->")
+        }
+        return mk_tok(T_MINUS, "-")
+    }
+    if (c == 61) { # =
+        if (cli_char_at(l->src, l->pos) == 61) { # =
+            l->pos = l->pos + 1
+            return mk_tok(T_EQEQ, "==")
+        }
+        return mk_tok(T_EQUAL, "=")
+    }
+    if (c == 60) { # <
+        if (cli_char_at(l->src, l->pos) == 61) { # =
+            l->pos = l->pos + 1
+            return mk_tok(T_IDENT, "<=")
+        }
+        return mk_tok(T_LESS, "<")
+    }
+    if (c == 62) { # >
+        if (cli_char_at(l->src, l->pos) == 61) { # =
+            l->pos = l->pos + 1
+            return mk_tok(T_IDENT, ">=")
+        }
+        return mk_tok(T_GREATER, ">")
+    }
+    if (c == 33) { # !
+        if (cli_char_at(l->src, l->pos) == 61) { # =
+            l->pos = l->pos + 1
+            return mk_tok(T_IDENT, "!=")
+        }
+        return mk_tok(T_BANG, "!")
+    }
+    if (c == 38) { # &
+        if (cli_char_at(l->src, l->pos) == 38) { # &
+            l->pos = l->pos + 1
+            return mk_tok(T_AND, "&&")
+        }
+        return mk_tok(T_AND, "&")
+    }
+    if (c == 124) { # |
+        if (cli_char_at(l->src, l->pos) == 124) { # |
+            l->pos = l->pos + 1
+            return mk_tok(T_OR, "||")
+        }
+        return mk_tok(T_EOF, "|")
+    }
+    
+    # String Literal
+    if (c == 34) { # "
+        v(s_start: int) = l->pos
+        while (1) {
+            v(ch: int) = cli_char_at(l->src, l->pos)
+            if (ch == 0) { break }
+            if (ch == 34) { # "
+                 l->pos = l->pos + 1
+                 break
+            }
+            if (ch == 92) { # \
+                 l->pos = l->pos + 1
+            }
+            l->pos = l->pos + 1
+        }
+        v(len: int) = l->pos - s_start - 1
+        v(txt: str) = cli_slice(l->src, s_start, len)
+        return mk_tok(T_STRING, cli_unescape(txt))
+    }
+    
+    # Character Literal
+    if (c == 39) { # '
+        l->pos = l->pos + 1
+        if (cli_char_at(l->src, l->pos) == 39) { l->pos = l->pos + 1 }
+        v(txt: str) = cli_slice(l->src, start, l->pos - start)
+        return mk_tok(T_IDENT, txt)
+    }
+    
+    # Identifiers / Keywords
+    if (is_alpha(c)) {
+        while (1) {
+            v(nc: int) = cli_char_at(l->src, l->pos)
+            if (is_alnum(nc)) { l->pos = l->pos + 1 }
+            else { if (nc == 95) { l->pos = l->pos + 1 } else { break } }
+        }
+        v(len: int) = l->pos - start
+        v(txt: str) = cli_slice(l->src, start, len)
+        if (cli_string_eq(txt, "new")) { return mk_tok(T_NEW, "new") }
+        return mk_tok(T_IDENT, txt)
+    }
+    
+    # Numbers
+    if (is_digit(c)) {
+        while (1) {
+            v(nc: int) = cli_char_at(l->src, l->pos)
+            if (is_digit(nc)) { l->pos = l->pos + 1 } else { break }
+        }
+        v(len: int) = l->pos - start
+        v(txt: str) = cli_slice(l->src, start, len)
+        return mk_tok(T_IDENT, txt)
+    }
+
+    return mk_tok(T_EOF, "")
+}
+
+@f adv(l: *Lexer): void {
+    cur = get_tok(l)
+}
+
+@f emit_escaped(s: str): void {
+    v(i: int) = 0
+    v(len: int) = s.len
+    while (i < len) {
+        v(c: int) = cli_char_at(s, i)
+        if (c == 34) { ps("\\\"") }
+        else if (c == 92) { ps("\\\\") }
+        else if (c == 10) { ps("\\n") }
+        else { ps(cli_slice(s, i, 1)) }
+        i = i + 1
+    }
+}
+
+@f emit_interpolated_string(s: str, newline: int): void {
+    v(i: int) = 0
+    v(start: int) = 0
+    v(len: int) = s.len
+    while (i < len) {
+        v(c: int) = cli_char_at(s, i)
+        if (c == 123) {
+            v(scan: int) = i + 1
+            v(found_close: int) = 0
+            while (scan < len) {
+                v(sc: int) = cli_char_at(s, scan)
+                if (sc == 125) { found_close = 1 break }
+                if (sc == 10) { break }
+                scan = scan + 1
+            }
+            if (found_close) {
+                if (i > start) {
+                    ps("ps(\"")
+                    emit_escaped(cli_slice(s, start, i - start))
+                    ps("\"); ")
+                }
+                i = i + 1
+                start = i
+                while (i < len) {
+                    if (cli_char_at(s, i) == 125) { break }
+                    i = i + 1
+                }
+                if (i < len) {
+                    ps("ps(")
+                    ps(cli_slice(s, start, i - start))
+                    ps("); ")
+                    i = i + 1
+                    start = i
+                }
+            } else { i = i + 1 }
+        } else { i = i + 1 }
+    }
+    if (i > start) {
+        ps("ps(\"")
+        emit_escaped(cli_slice(s, start, i - start))
+        ps("\"); ")
+    }
+    if (newline) { ps("ps(\"\\n\");") }
+    pl("")
+}
+
+@f emit_expr(l: *Lexer): void {
+    v(paren: int) = 0
+    v(expect_val: int) = 1
+    while (cur->type != T_EOF) {
+        if (cur->type == T_LPAREN) { paren = paren + 1 expect_val = 1 }
+        if (paren == 0) {
+            if (cur->type == T_COMMA) { break }
+            if (cur->type == T_RPAREN) { break }
+            if (cur->type == T_LBRACE) { break }
+            if (cur->type == T_RBRACE) { break }
+            if (cur->type == T_AT) { break }
+            if (cur->type == T_IDENT) {
+                if (cli_string_eq(cur->val, "v")) { break }
+                if (cli_string_eq(cur->val, "if")) { break }
+                if (cli_string_eq(cur->val, "for")) { break }
+                if (cli_string_eq(cur->val, "while")) { break }
+                if (cli_string_eq(cur->val, "return")) { break }
+                if (cli_string_eq(cur->val, "delete")) { break }
+                if (cli_string_eq(cur->val, "else")) { break }
+            }
+        }
+        if (expect_val == 0) {
+            v(is_op: int) = 0
+            if (cur->type == T_PLUS) { is_op = 1 }
+            if (cur->type == T_MINUS) { is_op = 1 }
+            if (cur->type == T_STAR) { is_op = 1 }
+            if (cur->type == T_LESS) { is_op = 1 }
+            if (cur->type == T_GREATER) { is_op = 1 }
+            if (cur->type == T_EQUAL) { is_op = 1 }
+            if (cur->type == T_EQEQ) { is_op = 1 }
+            if (is_op == 0) {
+                if (cur->type == T_IDENT) {
+                    v(sticky: int) = 0
+                    if (cli_string_eq(cur->val, "<=")) { sticky = 1 }
+                    if (cli_string_eq(cur->val, ">=")) { sticky = 1 }
+                    if (cli_string_eq(cur->val, "!=")) { sticky = 1 }
+                    if (cli_string_eq(cur->val, "==")) { sticky = 1 }
+                    if (sticky == 0) { break }
+                } else {
+                    if (cur->type == T_STRING) { break }
+                    if (cur->type == T_LPAREN) { break }
+                }
+            }
+        }
+        if (cur->type == T_STRING) {
+            if (is_global) { ps("CLI_STR(\"") emit_escaped(cur->val) ps("\")") }
+            else { ps("cli_make_string(\"") emit_escaped(cur->val) ps("\")") }
+            expect_val = 0
+        } else {
+            v(handled: int) = 0
+            if (cur->type == T_DOT) { ps(".") handled = 1 expect_val = 1 }
+            if (cur->type == T_ARROW) { ps("->") handled = 1 expect_val = 1 }
+            if (cur->type == T_LBRACK) { ps("[") handled = 1 expect_val = 1 }
+            if (cur->type == T_RBRACK) { ps("]") handled = 1 expect_val = 0 }
+            if (cur->type == T_RPAREN) { ps(")") paren = paren - 1 handled = 1 expect_val = 0 }
+            if (cur->type == T_AND) {
+                if (cli_string_eq(cur->val, "&")) { ps("&") expect_val = 1 }
+                else { ps("&& ") expect_val = 1 }
+                handled = 1
+            }
+            if (cur->type == T_OR) { ps("|| ") handled = 1 expect_val = 1 }
+            if (cur->type == T_BANG) { ps("!") handled = 1 expect_val = 1 }
+            if (cur->type == T_COMMA) { ps(", ") handled = 1 expect_val = 1 }
+            if (cur->type == T_NEW) {
+                adv(l) v(type: str) = cur->val
+                ps("(") ps(type) ps("*)cli_alloc(sizeof(") ps(type) ps("))")
+                handled = 1 expect_val = 0
+            }
+            if (handled == 0) {
+                ps(cur->val) ps(" ")
+                if (cur->type == T_IDENT) {
+                    v(sticky: int) = 0
+                    if (cli_string_eq(cur->val, "<=")) { sticky = 1 }
+                    if (cli_string_eq(cur->val, ">=")) { sticky = 1 }
+                    if (cli_string_eq(cur->val, "!=")) { sticky = 1 }
+                    if (cli_string_eq(cur->val, "==")) { sticky = 1 }
+                    if (cli_string_eq(cur->val, "=")) { sticky = 1 }
+                    if (sticky) { expect_val = 1 } else { expect_val = 0 }
+                } else { expect_val = 1 }
+            }
+        }
+        adv(l)
+    }
+}
+
+@f parse_stmt(l: *Lexer): void {
+    if (cur->type == T_EOF) { return }
+    if (cur->type == T_RBRACE) { return }
+    if (cur->type == T_AT) { return }
+    
+    if (cur->type == T_IDENT) {
+        if (cli_string_eq(cur->val, "if")) {
+            adv(l) ps("    if (") emit_expr(l) ps(") ")
+            if (cur->type == T_LBRACE) {
+                pl("{") adv(l)
+                while (cur->type != T_RBRACE) { if (cur->type == T_EOF) { break } parse_stmt(l) }
+                ps("    }") if (cur->type == T_RBRACE) { adv(l) }
+            } else { parse_stmt(l) }
+            if (cur->type == T_IDENT) {
+                if (cli_string_eq(cur->val, "else")) {
+                    adv(l) ps("    else ")
+                    if (cur->type == T_LBRACE) {
+                        pl("{") adv(l)
+                        while (cur->type != T_RBRACE) { if (cur->type == T_EOF) { break } parse_stmt(l) }
+                        ps("    }") if (cur->type == T_RBRACE) { adv(l) }
+                    } else { parse_stmt(l) }
+                }
+            }
+            pl("") return
+        }
+        if (cli_string_eq(cur->val, "for")) {
+            adv(l) ps("    for (")
+            if (cur->type == T_LPAREN) { adv(l) }
+            if (cur->type == T_IDENT) {
+                if (cli_string_eq(cur->val, "v")) {
+                    adv(l) if (cur->type == T_LPAREN) { adv(l) }
+                    v(name: str) = cur->val adv(l)
+                    if (cur->type == T_COLON) { adv(l) }
+                    v(type: str) = cur->val adv(l)
+                    if (cur->type == T_RPAREN) { adv(l) }
+                    if (cli_string_eq(type, "int")) { ps("int32_t ") } else { ps(type) ps(" ") }
+                    ps(name)
+                    if (cur->type == T_EQUAL) { ps(" = ") adv(l) emit_expr(l) }
+                } else { emit_expr(l) }
+            } else { emit_expr(l) }
+            ps("; ") if (cur->type == T_COMMA) { adv(l) }
+            emit_expr(l) ps("; ") if (cur->type == T_COMMA) { adv(l) }
+            emit_expr(l) if (cur->type == T_RPAREN) { adv(l) }
+            ps(") ")
+            if (cur->type == T_LBRACE) {
+                pl("{") adv(l)
+                while (cur->type != T_RBRACE) { if (cur->type == T_EOF) { break } parse_stmt(l) }
+                ps("    }") if (cur->type == T_RBRACE) { adv(l) }
+            } else { ps("\n    ") parse_stmt(l) }
+            pl("") return
+        }
+        if (cli_string_eq(cur->val, "while")) {
+            adv(l) ps("    while (") emit_expr(l) ps(") ")
+            if (cur->type == T_LBRACE) {
+                pl("{") adv(l)
+                while (cur->type != T_RBRACE) { if (cur->type == T_EOF) { break } parse_stmt(l) }
+                ps("    }") if (cur->type == T_RBRACE) { adv(l) }
+            } else { parse_stmt(l) }
+            pl("") return
+        }
+        if (cli_string_eq(cur->val, "v")) {
+            adv(l) if (cur->type == T_LPAREN) { adv(l) }
+            v(name: str) = cur->val adv(l)
+            if (cur->type == T_COLON) { adv(l) }
+            v(ptr_count: int) = 0
+            while (cur->type == T_STAR) { ptr_count = ptr_count + 1 adv(l) }
+            v(type: str) = cur->val adv(l)
+            if (cur->type == T_RPAREN) { adv(l) }
+            ps("    ")
+            if (cli_string_eq(type, "int")) { ps("int32_t ") }
+            else {
+                if (cli_string_eq(type, "str")) { ps("cli_string ") }
+                else { if (cli_string_eq(type, "string")) { ps("cli_string ") } else { ps(type) ps(" ") } }
+            }
+            v(k: int) = 0
+            while (k < ptr_count) { ps("*") k = k + 1 }
+            ps(name)
+            if (cur->type == T_EQUAL) { ps(" = ") adv(l) emit_expr(l) }
+            pl(";") return
+        }
+        if (cli_string_eq(cur->val, "return")) {
+            adv(l) ps("    return ") emit_expr(l) pl(";") return
+        }
+        v(is_p: int) = 0
+        if (cli_string_eq(cur->val, "p")) { is_p = 1 }
+        if (cli_string_eq(cur->val, "pl")) { is_p = 1 }
+        if (is_p) {
+            v(v_name: str) = cur->val v(s_pos: int) = l->pos v(s_type: int) = cur->type v(s_val: str) = cur->val
+            adv(l)
+            if (cur->type == T_LPAREN) {
+                v(do_nl: int) = 0 if (cli_string_eq(v_name, "pl")) { do_nl = 1 }
+                adv(l)
+                if (cur->type == T_STRING) {
+                    ps("    ") emit_interpolated_string(cur->val, do_nl)
+                    adv(l) if (cur->type == T_RPAREN) { adv(l) } return
+                } else {
+                    ps("    ") ps(v_name) ps("(") emit_expr(l)
+                    if (cur->type == T_RPAREN) { adv(l) } pl(");") return
+                }
+            }
+            l->pos = s_pos cur->type = s_type cur->val = s_val
+        }
+    }
+    ps("    ") emit_expr(l) pl(";")
+}
+
+@f main(argc: int, argv: **char): int {
+    if (argc < 2) { pl("Usage: ./clic <file.cli>") return 1 }
+    v(f: cli_file) = cli_open(cli_wrap_char(argv[1]))
+    v(src: str) = cli_read_all(&f) cli_close(&f)
+    v(l: *Lexer) = new Lexer l->src = src l->pos = 0 adv(l)
+    pl("#include <stdio.h>") pl("#include <stdint.h>") pl("#include \"cli_rt.h\"") pl("")
+    while (cur->type != T_EOF) {
+        if (cur->type == T_AT) {
+            adv(l)
+            if (cli_string_eq(cur->val, "s")) {
+                adv(l) v(name: str) = cur->val adv(l)
+                ps("typedef struct ") ps(name) ps(" ") ps(name) pl(";")
+                ps("struct ") ps(name) pl(" {")
+                if (cur->type == T_LBRACE) { adv(l) }
+                while (cur->type != T_RBRACE) {
+                    if (cur->type == T_EOF) { break }
+                    if (cli_string_eq(cur->val, "v")) {
+                        adv(l) if (cur->type == T_LPAREN) { adv(l) }
+                        v(field: str) = cur->val adv(l)
+                        if (cur->type == T_COLON) { adv(l) }
+                        v(pc: int) = 0 while (cur->type == T_STAR) { pc = pc + 1 adv(l) }
+                        v(type: str) = cur->val adv(l)
+                        if (cur->type == T_RPAREN) { adv(l) }
+                        ps("    ")
+                        if (cli_string_eq(type, "int")) { ps("int32_t ") }
+                        else {
+                            if (cli_string_eq(type, "str")) { ps("cli_string ") }
+                            else { if (cli_string_eq(type, "string")) { ps("cli_string ") } else { if (pc > 0) { ps("struct ") } ps(type) ps(" ") } }
+                        }
+                        v(k: int) = 0 while (k < pc) { ps("*") k = k + 1 }
+                        ps(field) pl(";")
+                    } else { adv(l) }
+                }
+                pl("};") pl("") if (cur->type == T_RBRACE) { adv(l) }
+            } else {
+                if (cli_string_eq(cur->val, "f")) {
+                    adv(l) v(fname: str) = cur->val adv(l)
+                    if (cli_string_eq(fname, "main")) { ps("int main") }
+                    else {
+                        v(s_pos: int) = l->pos v(s_type: int) = cur->type v(s_val: str) = cur->val
+                        v(rt: str) = "int" v(rp: int) = 0
+                        if (cur->type == T_LPAREN) {
+                            v(d: int) = 0 v(sc: int) = 1
+                            while (sc) {
+                                if (cur->type == T_LPAREN) { d = d + 1 } else { if (cur->type == T_RPAREN) { d = d - 1 } }
+                                adv(l) if (cur->type == T_EOF) { sc = 0 } if (d == 0) { sc = 0 }
+                            }
+                        }
+                        if (cur->type == T_COLON) {
+                            adv(l) while (cur->type == T_STAR) { rp = rp + 1 adv(l) }
+                            if (cur->type == T_IDENT) { rt = cur->val adv(l) }
+                        }
+                        l->pos = s_pos cur->type = s_type cur->val = s_val
+                        if (cli_string_eq(rt, "int")) { ps("int32_t ") }
+                        else {
+                            if (cli_string_eq(rt, "str")) { ps("cli_string ") }
+                            else { if (cli_string_eq(rt, "string")) { ps("cli_string ") } else { if (cli_string_eq(rt, "void")) { ps("void ") } else { ps(rt) ps(" ") } } }
+                        }
+                        v(k: int) = 0 while (k < rp) { ps("*") k = k + 1 } ps(fname)
+                    }
+                    if (cur->type == T_LPAREN) {
+                        ps("(") adv(l)
+                        while (cur->type != T_RPAREN) {
+                            if (cur->type == T_EOF) { break }
+                            if (cur->type == T_IDENT) {
+                                v(pn: str) = cur->val adv(l) if (cur->type == T_COLON) { adv(l) }
+                                v(pc: int) = 0 while (cur->type == T_STAR) { pc = pc + 1 adv(l) }
+                                v(pt: str) = cur->val adv(l)
+                                if (cli_string_eq(pt, "int")) { ps("int32_t ") }
+                                else { if (cli_string_eq(pt, "str")) { ps("cli_string ") } else { if (cli_string_eq(pt, "string")) { ps("cli_string ") } else { ps(pt) ps(" ") } } }
+                                v(k: int) = 0 while (k < pc) { ps("*") k = k + 1 } ps(pn)
+                            } else { if (cur->type == T_COMMA) { ps(", ") adv(l) } else { adv(l) } }
+                        }
+                        if (cur->type == T_RPAREN) { ps(")") adv(l) }
+                    }
+                    if (cur->type == T_COLON) { adv(l) while (cur->type == T_STAR) { adv(l) } if (cur->type == T_IDENT) { adv(l) } }
+                    if (cur->type == T_LBRACE) { pl(" {") adv(l) }
+                    while (cur->type != T_RBRACE) { if (cur->type == T_EOF) { break } parse_stmt(l) }
+                    pl("}") pl("") if (cur->type == T_RBRACE) { adv(l) }
+                } else {
+                    if (cli_string_eq(cur->val, "gv")) {
+                        adv(l) v(gn: str) = cur->val adv(l) if (cur->type == T_COLON) { adv(l) }
+                        v(pc: int) = 0 while (cur->type == T_STAR) { pc = pc + 1 adv(l) }
+                        v(gt: str) = cur->val adv(l)
+                        if (cli_string_eq(gt, "int")) { ps("int32_t ") }
+                        else { if (cli_string_eq(gt, "str")) { ps("cli_string ") } else { if (cli_string_eq(gt, "string")) { ps("cli_string ") } else { ps(gt) ps(" ") } } }
+                        v(k: int) = 0 while (k < pc) { ps("*") k = k + 1 } ps(gn)
+                        if (cur->type == T_EQUAL) { ps(" = ") adv(l) is_global = 1 emit_expr(l) is_global = 0 }
+                        pl(";") pl("")
+                    } else { adv(l) }
+                }
+            }
+        } else { adv(l) }
+    }
+    return 0
+}

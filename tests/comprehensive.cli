@@ -1,0 +1,74 @@
+@s Point {
+    v(x: int)
+    v(y: int)
+}
+
+@f math_test(a: int, b: int) {
+    v(res: int) = (a + b) * 2
+    if (res > 10) {
+        pl("Math result > 10")
+    } else {
+        pl("Math result <= 10")
+    }
+    return res
+}
+
+@f recursion_test(n: int) {
+    if (n <= 0) { return 0 }
+    return n + recursion_test(n - 1)
+}
+
+@f main() {
+    # 1. Variables and Strings
+    v(msg: string) = "Testing CLIC features..."
+    pl(msg)
+
+    # 2. Structs and Pointers
+    # Note: We don't have a way to allocate structs currently in CLIC syntax 
+    # except maybe by just assuming they exist or passing them.
+    # But we can test pointer access if we had an instance.
+    # For now, let's test if we can declare a variable of a struct type.
+    # v(p: Point) -- This might fail if Point is not recognized as a type yet.
+
+    # 3. Math and If/Else
+    v(calc: int) = math_test(3, 4)
+    
+    # 4. Logic Operators
+    if (calc == 14 && 1 != 0) {
+        pl("Logic && and != work")
+    }
+
+    if (0 == 1 || 1 == 1) {
+        pl("Logic || works")
+    }
+
+    if (!0) {
+        pl("Logic ! works")
+    }
+
+    # 5. Loops
+    v(count: int) = 0
+    while (count < 3) {
+        pl("In while loop")
+        count = count + 1
+    }
+
+    for (v(i: int) = 0, i < 2, i = i + 1) {
+        pl("In for loop")
+    }
+
+    # 6. Character literals
+    v(c: int) = 'A'
+    if (c == 65) {
+        pl("Character literal 'A' works (is 65)")
+    }
+
+    # 7. Recursion
+    v(sum: int) = recursion_test(5)
+    if (sum == 15) {
+        pl("Recursion works")
+    }
+
+    pl("All tests complete.")
+    return 0
+}

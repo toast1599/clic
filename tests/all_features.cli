@@ -1,0 +1,82 @@
+# ==========================================
+# CLIC Feature Showroom
+# ==========================================
+
+# 1. Global Variables (@gv)
+@gv total_ops: int = 0
+@gv version: string = "0.1.0-alpha"
+
+# 2. Struct Definitions (@s)
+@s Vec2 {
+    v(x: int)
+    v(y: int)
+}
+
+# 3. Functions with Pointers and Interpolation
+@f print_vec(label: string, p: *Vec2) {
+    # Using pointer access and interpolation
+    pl("{label} -> x: {p->x}, y: {p->y}")
+    total_ops = total_ops + 1
+}
+
+@f math_demo(n: int) {
+    v(result: int) = 0
+    
+    # 4. For loop with variable init
+    for (v(i: int) = 1, i <= n, i = i + 1) {
+        if (i == 5) {
+            pl("  Reached the midpoint (5)!")
+        } else {
+            p("{i}..") # 5. p() for no-newline output
+        }
+        result = result + i
+    }
+    pl(" Done.")
+    return result
+}
+
+# 6. Recursion and Logic
+@f factorial(n: int) {
+    if (n <= 1) { return 1 }
+    return n * factorial(n - 1)
+}
+
+# 7. Main with Arguments and Character Literals
+@f main(argc: int, argv: **char) {
+    pl("=== CLIC System Test v{version} ===")
+    
+    # Check CLI arguments
+    if (argc < 2) {
+        pl("Error: No name provided. Usage: ./test <your_name>")
+    } else {
+        v(user_name: *char) = argv[1]
+        pl("Welcome, {user_name}!")
+    }
+
+    # Struct Usage (Mocking since we don't have 'new' yet, 
+    # but we can declare it and the C compiler will allocate on stack)
+    v(pos: Vec2)
+    pos.x = 10
+    pos.y = 20
+    print_vec("Current Position", &pos)
+
+    # Math and Loops
+    pl("Calculating sum of 1 to 10...")
+    v(sum: int) = math_demo(10)
+    pl("Total Sum: {sum}")
+
+    # Logic and Characters
+    v(check: int) = 'Z'
+    if (check == 90 && (1 + 1 == 2)) {
+        pl("Character 'Z' logic verified (90).")
+    }
+
+    # Recursion
+    v(fact: int) = factorial(5)
+    pl("Factorial of 5: {fact}")
+
+    pl("Total operations tracked in global: {total_ops}")
+    pl("=== System Test Complete ===")
+    
+    return 0
+}

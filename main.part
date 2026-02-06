@@ -1,0 +1,250 @@
+@f main(argc: int, argv: **char): int {
+    if (argc < 2) {
+        pl("Usage: ./clic <file.cli>")
+        return 1
+    }
+    
+    v(f: cli_file) = cli_open(cli_wrap_char(argv[1]))
+    v(src: str) = cli_read_all(&f)
+    cli_close(&f)
+    
+    v(l: *Lexer) = new Lexer
+    l->src = src
+    l->pos = 0
+    
+    adv(l)
+    
+    pl("#include <stdio.h>")
+    pl("#include <stdint.h>")
+    pl("#include \"cli_rt.h\"")
+    pl("")
+    
+    while (cur->type != T_EOF) {
+        if (cur->type == T_AT) {
+            adv(l)
+            
+            # --- STRUCTS ---
+            if (cli_string_eq(cur->val, "s")) {
+                adv(l)
+                v(name: str) = cur->val
+                adv(l)
+                
+                ps("typedef struct ") ps(name) ps(" ") ps(name) pl(";")
+                ps("struct ") ps(name) pl(" {")
+                
+                if (cur->type == T_LBRACE) { adv(l) }
+                
+                while (cur->type != T_RBRACE) {
+                    if (cur->type == T_EOF) { break }
+                    
+                    if (cli_string_eq(cur->val, "v")) {
+                        adv(l)
+                        if (cur->type == T_LPAREN) { adv(l) }
+                        v(field: str) = cur->val
+                        adv(l)
+                        if (cur->type == T_COLON) { adv(l) }
+                        
+                        v(ptr_count: int) = 0
+                        while (cur->type == T_STAR) {
+                            ptr_count = ptr_count + 1
+                            adv(l)
+                        }
+                        v(type: str) = cur->val
+                        adv(l)
+                        if (cur->type == T_RPAREN) { adv(l) }
+                        
+                        ps("    ")
+                        if (cli_string_eq(type, "int")) { ps("int32_t ") }
+                        else {
+                            if (cli_string_eq(type, "str")) { ps("cli_string ") }
+                            else {
+                                if (cli_string_eq(type, "string")) { ps("cli_string ") }
+                                else {
+                                    if (ptr_count > 0) { ps("struct ") ps(type) ps(" ") }
+                                    else { ps(type) ps(" ") }
+                                }
+                            }
+                        }
+                        
+                        v(k: int) = 0
+                        while (k < ptr_count) { ps("*") k = k + 1 }
+                        ps(field) pl(";")
+                    } else {
+                        adv(l)
+                    }
+                }
+                pl("};")
+                pl("")
+                if (cur->type == T_RBRACE) { adv(l) }
+            }
+            else {
+                # --- FUNCTIONS ---
+                if (cli_string_eq(cur->val, "f")) {
+                    adv(l)
+                    v(fname: str) = cur->val
+                    adv(l)
+                    
+                     if (cli_string_eq(fname, "main")) {
+                        ps("int main")
+                    } else {
+                        # Buffer Params to check return type
+                        v(saved_pos: int) = l->pos
+                        v(saved_cur: *Token) = cur
+                        
+                        # Scan params
+                        if (cur->type == T_LPAREN) {
+                            v(depth: int) = 0
+                            v(scanning: int) = 1
+                            while (scanning) {
+                                if (cur->type == T_LPAREN) { depth = depth + 1 }
+                                else { if (cur->type == T_RPAREN) { depth = depth - 1 } }
+                                adv(l)
+                                if (cur->type == T_EOF) { scanning = 0 }
+                                if (depth == 0) { scanning = 0 }
+                            }
+                        }
+                        
+                        # Check return type
+                        v(ret_type: str) = "int"
+                        v(ret_ptrs: int) = 0
+                        v(has_ret: int) = 0
+                        
+                        if (cur->type == T_COLON) {
+                            adv(l)
+                            while (cur->type == T_STAR) {
+                                ret_ptrs = ret_ptrs + 1
+                                adv(l)
+                            }
+                            if (cur->type == T_IDENT) {
+                                ret_type = cur->val
+                                has_ret = 1
+                            }
+                        }
+                        
+                        # Restore
+                        l->pos = saved_pos
+                        cur = saved_cur
+                        
+                        # Print Type
+                        if (cli_string_eq(ret_type, "int")) { ps("int32_t ") }
+                        else {
+                            if (cli_string_eq(ret_type, "str")) { ps("cli_string ") }
+                            else {
+                                if (cli_string_eq(ret_type, "string")) { ps("cli_string ") }
+                                else {
+                                    if (cli_string_eq(ret_type, "void")) { ps("void ") }
+                                    else { ps(ret_type) ps(" ") }
+                                }
+                            }
+                        }
+                        
+                        v(k: int) = 0
+                        while (k < ret_ptrs) { ps("*") k = k + 1 }
+                        ps(fname)
+                    }
+                    
+                    # Print Params
+                    if (cur->type == T_LPAREN) {
+                        ps("(")
+                        adv(l)
+                        while (cur->type != T_RPAREN) {
+                            if (cur->type == T_EOF) { break }
+                            
+                            if (cur->type == T_IDENT) {
+                                v(pname: str) = cur->val
+                                adv(l)
+                                if (cur->type == T_COLON) { adv(l) }
+                                
+                                v(ptr_count: int) = 0
+                                while (cur->type == T_STAR) {
+                                    ptr_count = ptr_count + 1
+                                    adv(l)
+                                }
+                                v(ptype: str) = cur->val
+                                adv(l)
+                                
+                                if (cli_string_eq(ptype, "int")) { ps("int32_t ") }
+                                else {
+                                    if (cli_string_eq(ptype, "str")) { ps("cli_string ") }
+                                    else { ps(ptype) ps(" ") }
+                                }
+                                
+                                v(k: int) = 0
+                                while (k < ptr_count) { ps("*") k = k + 1 }
+                                ps(pname)
+                            } else {
+                                if (cur->type == T_COMMA) { ps(", ") adv(l) }
+                                else { adv(l) }
+                            }
+                        }
+                         if (cur->type == T_RPAREN) {
+                            ps(")")
+                            adv(l)
+                        }
+                    }
+                    
+                    # Skip return type suffix
+                    if (cur->type == T_COLON) {
+                        adv(l)
+                        while (cur->type == T_STAR) { adv(l) }
+                        if (cur->type == T_IDENT) { adv(l) }
+                    }
+                    
+                    # Body
+                    if (cur->type == T_LBRACE) {
+                        pl(" {")
+                        adv(l)
+                    }
+                    
+                    while (cur->type != T_RBRACE) {
+                        if (cur->type == T_EOF) { break }
+                        parse_stmt(l)
+                    }
+                    
+                    pl("}")
+                    pl("")
+                    if (cur->type == T_RBRACE) { adv(l) }
+                }
+                else {
+                    # --- GLOBALS ---
+                    if (cli_string_eq(cur->val, "gv")) {
+                        adv(l)
+                        v(gname: str) = cur->val
+                        adv(l)
+                        if (cur->type == T_COLON) { adv(l) }
+                        
+                        v(ptr_count: int) = 0
+                        while (cur->type == T_STAR) {
+                             ptr_count = ptr_count + 1
+                             adv(l)
+                        }
+                        v(gtype: str) = cur->val
+                        adv(l)
+                        
+                        if (cli_string_eq(gtype, "int")) { ps("int32_t ") }
+                        else {
+                            if (cli_string_eq(gtype, "str")) { ps("cli_string ") }
+                             else { ps(gtype) ps(" ") }
+                        }
+                        
+                        v(k: int) = 0
+                        while (k < ptr_count) { ps("*") k = k + 1 }
+                        ps(gname)
+                        
+                        if (cur->type == T_EQUAL) {
+                            ps(" = ")
+                            adv(l)
+                            is_global = 1
+                            emit_expr(l)
+                            is_global = 0
+                        }
+                        pl(";")
+                        pl("")
+                    }
+                }
+            }
+        }
+    }
+    
+    return 0
+}

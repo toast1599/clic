@@ -1,0 +1,27 @@
+@s Node {
+    v(val: int)
+}
+
+@f main(argc: int, argv: **char) {
+    # 1. Test Arena Allocation (Automatic Memory)
+    # We allocate 100 nodes and never free them.
+    for (v(i: int) = 0, i < 100, i = i + 1) {
+        v(temp: *Node) = new Node
+        temp->val = i
+    }
+    pl("Allocated 100 nodes in Arena. Persistence verified by no crash.")
+    
+    # 2. Test File I/O (Self-Hosting Prerequisite)
+    if (argc < 2) {
+        pl("Usage: ./io_test <filename>")
+        return 1
+    }
+    
+    v(f: cli_file) = cli_open(cli_wrap_char(argv[1]))
+    # Now that runtime takes *, we pass &f
+    v(content: str) = cli_read_all(&f)
+    pl("File content length: {content.len}")
+    
+    cli_close(&f)
+    return 0
+}

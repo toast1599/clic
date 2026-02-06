@@ -1,0 +1,17 @@
+@f main(argc: int, argv: **char) {
+    if (argc < 2) {
+        pl("Usage: <app> <arg>")
+        return 1
+    }
+    
+    # argv[1] is a *char
+    v(path: *char) = argv[1]
+    
+    # We don't have a way to print *char yet, 
+    # but we can test if it compiles.
+    # Let's assume pl handles cli_string.
+    # A *char can be wrapped in cli_string if we had a helper.
+    
+    pl("Arguments received successfully")
+    return 0
+}
